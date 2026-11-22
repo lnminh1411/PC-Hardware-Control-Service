@@ -285,9 +285,11 @@ A feature that is off goes back to the driver default. Values are clamped to the
 
 Tripped: the GPU goes to stock, `unstable` true with `why` and `at`, saved across restarts, until `tune stable` resets it and reapplies the profile. `tune set` while tripped saves the choice but stays at stock. After a single driver crash below the limit the profile is reapplied 5 s later (the driver comes back at its defaults).
 
+**Drift check:** every `driftCheckS` (60 s; 0 = off) the five entries are read back and compared with what the driver reported right after the last write. Any difference (sleep and resume, Adrenalin pushing its own tuning, a display mode change) is logged and the profile written again.
+
 State file keys (`hw.`): `tune_profile`, `tune_active` (`stock`, a profile, `-` before the first write), `tune_unstable` (1/0), `tune_why`.
 
-Config: `"tuning": { "enabled": true, "profilesDir": "", "default": "Max Overclock + Fan", "startDelayS": 20, "crashCount": 3, "crashWindowS": 300 }` (`startDelayS` 0-600, `crashCount` 1-20, `crashWindowS` 10-86400). Applies after a service restart.
+Config: `"tuning": { "enabled": true, "profilesDir": "", "default": "Max Overclock + Fan", "startDelayS": 20, "crashCount": 3, "crashWindowS": 300, "driftCheckS": 60 }` (`startDelayS` 0-600, `crashCount` 1-20, `crashWindowS` 10-86400, `driftCheckS` 0-3600). Applies after a service restart.
 
 ## Screenshot
 

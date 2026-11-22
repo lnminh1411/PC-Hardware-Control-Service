@@ -51,7 +51,9 @@ public sealed class GpuTuner : IGpuTuning, IDisposable
     private readonly int[] _min = new int[AdlOd8.TableCount], _max = new int[AdlOd8.TableCount];
     private string _active = "-";
     private bool _waiting = true;
-    private Timer? _startTimer, _reapplyTimer;
+    private Timer? _startTimer, _reapplyTimer, _driftTimer;
+    private TuningProfile? _applied;   // last profile written, and what the driver read back for it
+    private int[]? _readBack;
     private EventLogWatcher? _watcher;
 
     public GpuTuner(Func<TuningConfig> config, PersistedSettings persisted, Action<string> log)
@@ -95,6 +97,8 @@ public sealed class GpuTuner : IGpuTuning, IDisposable
                 ApplySelected();
             }
         }, null, delay * 1000, Timeout.Infinite);
+        int every = _config().DriftCheckS;
+        if (every > 0) _driftTimer = new Timer(_ => CheckDrift(), null, (delay + every) * 1000L, every * 1000L);
         return true;
     }
 
@@ -203,6 +207,8 @@ public sealed class GpuTuner : IGpuTuning, IDisposable
                 Check(AdlOd8.ADL2_Overdrive8_Setting_Set(_context, _adapter, set, Table(1 + AdlOd8.TableCount)), "write");
                 Check(AdlOd8.ADL2_Overdrive8_Current_Setting_Get(_context, _adapter, current), "read back");
                 _active = p.Name;
+                _applied = p;
+                _readBack = [.. values.Select(e => current[1 + e.Index])];
                 _log($"GPU tuning: '{p.Name}' on: GPU {current[1 + GfxMin]}-{current[1 + GfxMax]} MHz, {current[1 + VoltageMax]} mV, " +
                      $"VRAM {current[1 + VramMax]} MHz, power {current[1 + PowerPct]:+0;-0;0} %.");
             }
@@ -210,6 +216,27 @@ public sealed class GpuTuner : IGpuTuning, IDisposable
         catch (InvalidOperationException ex)
         {
             _log($"GPU tuning: applying '{p.Name}' failed: {ex.Message}");
+        }
+    }
+
+    /// <summary>
+    /// Reads the five entries back; if any differs from what the driver reported right after the last write (sleep,
+    /// Adrenalin, a display mode change can put it back to defaults), writes that profile again.
+    /// </summary>
+    private void CheckDrift()
+    {
+        lock (_lock)
+        {
+            if (_waiting || _applied == null || _readBack == null || _context == IntPtr.Zero) return;
+            int[] current = Table(1 + AdlOd8.TableCount);
+            lock (AdlOd8.Gate)
+                if (AdlOd8.ADL2_Overdrive8_Current_Setting_Get(_context, _adapter, current) != 0) return;
+            int[] entries = [GfxMax, GfxMin, VramMax, PowerPct, VoltageMax];
+            var drifted = entries.Select((e, k) => (e, k)).Where(x => current[1 + x.e] != _readBack[x.k])
+                .Select(x => $"{x.e}: {_readBack[x.k]} -> {current[1 + x.e]}").ToList();
+            if (drifted.Count == 0) return;
+            _log($"GPU tuning: '{_applied.Name}' drifted ({string.Join(", ", drifted)}); writing it again.");
+            Apply(_applied);
         }
     }
 
@@ -368,6 +395,7 @@ public sealed class GpuTuner : IGpuTuning, IDisposable
     {
         _watcher?.Dispose();
         _startTimer?.Dispose();
+        _driftTimer?.Dispose();
         _reapplyTimer?.Dispose();
         lock (_lock)
         {

@@ -382,6 +382,7 @@ public static class ConfigLoader
         var tuning = config.Tuning;
         if (tuning.StartDelayS is < 0 or > 600) errors.Add($"Tuning startDelayS {tuning.StartDelayS} must be 0-600.");
         if (tuning.CrashCount is < 1 or > 20) errors.Add($"Tuning crashCount {tuning.CrashCount} must be 1-20.");
+        if (tuning.DriftCheckS is < 0 or > 3600) errors.Add($"Tuning driftCheckS {tuning.DriftCheckS} must be 0-3600.");
         if (tuning.CrashWindowS is < 10 or > 86_400) errors.Add($"Tuning crashWindowS {tuning.CrashWindowS} must be 10-86400.");
         if (!TuningLogic.IsName(tuning.Default.Trim())) errors.Add($"Tuning default '{tuning.Default}' is not a profile name.");
         if (config.Screenshot.BorderS is < 1 or > 60) errors.Add($"Screenshot borderS {config.Screenshot.BorderS} must be 1-60.");

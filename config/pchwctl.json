@@ -305,7 +305,8 @@
     "default": "Max Overclock + Fan",
     "startDelayS": 20,
     "crashCount": 3,
-    "crashWindowS": 300
+    "crashWindowS": 300,
+    "driftCheckS": 60
   },
   "screenshot": {
     "enabled": true,

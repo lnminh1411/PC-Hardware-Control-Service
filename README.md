@@ -96,7 +96,7 @@ Installed and read from `C:\ProgramData\PcHwCtl\pchwctl.json` (template at `conf
 - `ipc`: `enabled`, `pipeName`, override TTL default and cap (`overrideTtlS`, `maxTtlS`), and `allowAccount` (one more account on the pipe).
 - `displays`: `enabled`, DDC/CI polling interval (`pollS`) and per-model power methods (`models`).
 - `feed`: `enabled`, sensor feed interval (`intervalMs`), lookup retry (`resolveS`), per-hardware intervals (`every`), power request polling (`requestsPollS`) and feed `keys`.
-- `tuning`: `enabled` (default off), `profilesDir` (empty = shipped `profiles\amd-tuning`), `default`, `startDelayS`, `crashCount`, `crashWindowS`.
+- `tuning`: `enabled` (default off), `profilesDir` (empty = shipped `profiles\amd-tuning`), `default`, `startDelayS`, `crashCount`, `crashWindowS`, `driftCheckS`.
 - `vpn`: `enabled`, Cloudflare trace on change (`trace`), and adapter event settle time (`settleS`).
 - `presence`: `enabled` (default off), OpenVINO `device`, `model`, `camera`, `minConf`, `darkLuma`, `settleFrames`, `minIntervalS`, and depth: `depth`, `depthModel`, `depthFrames`, `deskBelow`, `roomFrom`, `depthMinLuma`.
 - `screenshot`: `enabled` (default off), allowed Discord webhook ids (`webhookIds`), `deleteMin`, `borderS`, `minIntervalS`.

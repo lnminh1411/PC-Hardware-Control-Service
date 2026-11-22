@@ -26,6 +26,10 @@ public sealed class TuningConfig
     public int CrashCount { get; set; } = 3;
 
     public int CrashWindowS { get; set; } = 300;
+
+    /// <summary>Seconds between read-backs of the tuning entries; a change (sleep, Adrenalin, a display mode switch)
+    /// gets the profile written again. 0 = off.</summary>
+    public int DriftCheckS { get; set; } = 60;
 }
 
 /// <summary>One profile, reduced to what PcHwCtl writes. Null = the driver default for that entry.</summary>
