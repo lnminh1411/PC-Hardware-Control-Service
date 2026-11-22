@@ -25,6 +25,7 @@ public sealed class Config
     public VpnConfig Vpn { get; set; } = new();
     public PresenceConfig Presence { get; set; } = new();
     public ScreenshotConfig Screenshot { get; set; } = new();
+    public TuningConfig Tuning { get; set; } = new();
 }
 
 public sealed class SensorConfig
@@ -378,6 +379,11 @@ public static class ConfigLoader
         if (!(presence.DeskBelow > 0 && presence.DeskBelow < presence.RoomFrom && presence.RoomFrom < 100))
             errors.Add($"Presence deskBelow {presence.DeskBelow} and roomFrom {presence.RoomFrom} must satisfy 0 < deskBelow < roomFrom < 100.");
         if (presence.DepthMinLuma is < 0 or > 255) errors.Add($"Presence depthMinLuma {presence.DepthMinLuma} must be 0-255.");
+        var tuning = config.Tuning;
+        if (tuning.StartDelayS is < 0 or > 600) errors.Add($"Tuning startDelayS {tuning.StartDelayS} must be 0-600.");
+        if (tuning.CrashCount is < 1 or > 20) errors.Add($"Tuning crashCount {tuning.CrashCount} must be 1-20.");
+        if (tuning.CrashWindowS is < 10 or > 86_400) errors.Add($"Tuning crashWindowS {tuning.CrashWindowS} must be 10-86400.");
+        if (!TuningLogic.IsName(tuning.Default.Trim())) errors.Add($"Tuning default '{tuning.Default}' is not a profile name.");
         if (config.Screenshot.BorderS is < 1 or > 60) errors.Add($"Screenshot borderS {config.Screenshot.BorderS} must be 1-60.");
         if (config.Screenshot.MinIntervalS is < 0 or > 3600) errors.Add($"Screenshot minIntervalS {config.Screenshot.MinIntervalS} must be 0-3600.");
 

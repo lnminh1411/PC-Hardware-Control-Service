@@ -38,6 +38,7 @@ public sealed class CommandProcessor
     private readonly IVpnStatus? _vpn;
     private readonly IPresence? _presence;
     private readonly IScreenshot? _screenshot;
+    private readonly IGpuTuning? _tuning;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="CommandProcessor"/> class.
@@ -47,8 +48,9 @@ public sealed class CommandProcessor
     public CommandProcessor(IFanControl fans, IRgbControl rgb, Func<IpcConfig> ipcConfig, IClock clock, PersistedSettings? persisted = null, IDisplayControl? displays = null, ILassoControl? lasso = null, SensorFeedHub? sensors = null,
         IProcessActivity? processes = null, IPowerRequests? power = null,
         IPowerPlans? plans = null, Func<PowerConfig>? powerConfig = null, IPowerActions? actions = null,
-        IPowerStatus? status = null, IVpnStatus? vpn = null, IPresence? presence = null, IScreenshot? screenshot = null)
+        IPowerStatus? status = null, IVpnStatus? vpn = null, IPresence? presence = null, IScreenshot? screenshot = null, IGpuTuning? tuning = null)
     {
+        _tuning = tuning;
         _vpn = vpn;
         _presence = presence;
         _screenshot = screenshot;
@@ -111,6 +113,7 @@ public sealed class CommandProcessor
                     : _screenshot == null ? Error("Screenshots are off (config screenshot.enabled).")
                     : Ok(ShotDto(tokens[1], _screenshot.Take(tokens[1], tokens[2]))),
                 "power" => HandlePower(tokens),
+                "tune" => HandleTune(tokens),
                 "release" => HandleGenericRelease(tokens),
                 _ => Error($"Unknown command '{tokens[0]}'.")
             };
@@ -420,6 +423,31 @@ public sealed class CommandProcessor
             _ => Error(usage)
         });
     }
+
+    /// <summary>tune [status] | tune list | tune set &lt;profile&gt; | tune stable. Profile names may contain spaces.</summary>
+    private string HandleTune(string[] tokens)
+    {
+        if (_tuning == null) return Error("GPU tuning is off (config tuning.enabled).");
+        string sub = tokens.Length > 1 ? tokens[1].ToLowerInvariant() : "status";
+        return sub switch
+        {
+            "status" when tokens.Length <= 2 => Ok(TuneDto(_tuning.Status)),
+            "list" when tokens.Length == 2 => Ok(new { profiles = _tuning.Profiles }),
+            "set" when tokens.Length > 2 => Ok(TuneDto(_tuning.Select(string.Join(' ', tokens[2..])))),
+            "stable" when tokens.Length == 2 => Ok(TuneDto(_tuning.MarkStable())),
+            _ => Error("Usage: tune [status] | tune list | tune set <profile> | tune stable")
+        };
+    }
+
+    private static object TuneDto(TuningStatus s) => new
+    {
+        profile = s.Profile,
+        active = s.Active,
+        unstable = s.Unstable,
+        why = s.Why,
+        at = s.At?.ToString("o", System.Globalization.CultureInfo.InvariantCulture),
+        waiting = s.Waiting
+    };
 
     private string HandleProc(string[] tokens)
     {

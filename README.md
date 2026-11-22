@@ -20,6 +20,7 @@ This service is part of the ESP32 PC Control System, the main project.
 - **Monitors** (replaces Twinkle Tray): DDC/CI brightness (VCP 0x10), power (VCP 0xD6 `ddc-power` or VCP 0x60 input switch `ddc-input`), and active input selection (VCP 0x60); Windows display sleep (`SC_MONITORPOWER`) and mouse-nudge wake; user-session `display-agent` helper process to bypass Session 0 isolation.
 - **Process Lasso**: Direct `prolasso.ini` parser and editor; live CPU affinity pinning (`aff`); profile saving and loading (`lasso`); Windows efficiency mode (EcoQoS) enforcement and background sweep (`eco`).
 - **Activity and power**: Per-process CPU usage tracking (`proc top`) via `NtQuerySystemInformation`; Windows wake locks inspection via `powercfg /requests`; Windows power plan switching including "PcHwCtl Night" (30 % max / 5 % min processor state, Balanced's core parking, display off after 5 min); SYSTEM power transitions (`sleep`, `hibernate`, `restart`, `shutdown`, `lock`); Event Log shutdown, wake, and update reboot tracking.
+- **GPU tuning**: applies Adrenalin tuning profiles (clocks, voltage, VRAM, power limit) through Overdrive8 after a 20 s stock window, switchable over IPC (`tune`); more than 2 display driver crashes in 5 minutes or a bluescreen drops back to stock until `tune stable`. Off unless `tuning.enabled`.
 - **VPN check**: classifies the adapter carrying internet traffic as `none`, `warp` (Cloudflare WARP) or `vpn`, lists stacked tunnels, and on a change reads the exit IP and country from Cloudflare's trace page (`vpn`); checked on Windows adapter events only.
 - **Presence**: one webcam check on request (`presence`): YOLO26x through OpenVINO on the NPU (CPU fallback) in the user-session agent, plus YOLO26x-depth for a rough distance zone (`desk`, `near`, `room`) and the raw reading; frames stay in the agent's memory, only the verdict leaves. Off unless `presence.enabled`.
 - **Screenshot**: `screenshot <nonce> <webhook>` captures every monitor in the agent, shows a red border, then the service posts the PNG to an allowlisted Discord webhook and deletes the post later. Off unless `screenshot.enabled`.
@@ -95,6 +96,7 @@ Installed and read from `C:\ProgramData\PcHwCtl\pchwctl.json` (template at `conf
 - `ipc`: `enabled`, `pipeName`, override TTL default and cap (`overrideTtlS`, `maxTtlS`), and `allowAccount` (one more account on the pipe).
 - `displays`: `enabled`, DDC/CI polling interval (`pollS`) and per-model power methods (`models`).
 - `feed`: `enabled`, sensor feed interval (`intervalMs`), lookup retry (`resolveS`), per-hardware intervals (`every`), power request polling (`requestsPollS`) and feed `keys`.
+- `tuning`: `enabled` (default off), `profilesDir` (empty = shipped `profiles\amd-tuning`), `default`, `startDelayS`, `crashCount`, `crashWindowS`.
 - `vpn`: `enabled`, Cloudflare trace on change (`trace`), and adapter event settle time (`settleS`).
 - `presence`: `enabled` (default off), OpenVINO `device`, `model`, `camera`, `minConf`, `darkLuma`, `settleFrames`, `minIntervalS`, and depth: `depth`, `depthModel`, `depthFrames`, `deskBelow`, `roomFrom`, `depthMinLuma`.
 - `screenshot`: `enabled` (default off), allowed Discord webhook ids (`webhookIds`), `deleteMin`, `borderS`, `minIntervalS`.
@@ -118,6 +120,7 @@ Command groups by verb:
 - `eco`: Manage Windows efficiency mode / EcoQoS (`eco on`, `eco off`, `eco list`).
 - `proc`: Query top CPU consuming processes (`proc top [n]`).
 - `power`: List plans (`power plan`), switch plan (`power plan night|day|<name|guid>`), query capabilities (`power caps`), initiate power transition (`power do`), or inspect power event history (`power status`).
+- `tune`: GPU tuning status, profile list, switch, stability reset (`tune`, `tune list`, `tune set <profile>`, `tune stable`).
 - `vpn`: Current tunnel check and exit (`vpn`).
 - `presence`: One webcam check now (`presence`).
 - `screenshot`: Capture every monitor and post it to an allowlisted Discord webhook (`screenshot <nonce> <webhook>`).

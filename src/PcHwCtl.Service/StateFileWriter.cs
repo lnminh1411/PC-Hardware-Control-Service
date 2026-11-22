@@ -42,6 +42,9 @@ public sealed class StateFileWriter
     /// <summary>VPN check and exit as hw.vpn, hw.vpn_by, hw.exit_ip, hw.exit_loc, hw.exit_warp; null = off.</summary>
     public IVpnStatus? Vpn { get; set; }
 
+    /// <summary>GPU tuning as hw.tune_profile, hw.tune_active, hw.tune_unstable, hw.tune_why; null = off.</summary>
+    public IGpuTuning? Tuning { get; set; }
+
     public void Write(IFanControl fans, IRgbControl? rgb, float? mixTemp)
     {
         var displays = Displays;
@@ -83,6 +86,7 @@ public sealed class StateFileWriter
             var texts = new List<KeyValuePair<string, string>>();
             PowerStatusKeys.AddTo(status, values, texts);
             if (Vpn != null) VpnClassifier.AddTo(Vpn.Status, values, texts);
+            if (Tuning != null) TuningLogic.AddTo(Tuning.Status, values, texts);
             foreach (var (k, v) in values) Add(sb, $"hw.{k}", (v ?? 0).ToString("0", CultureInfo.InvariantCulture));
             foreach (var (k, v) in texts) Add(sb, $"hw.{k}", v);
         }

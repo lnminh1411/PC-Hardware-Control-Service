@@ -299,6 +299,14 @@
     "roomFrom": 0.80,
     "depthMinLuma": 12
   },
+  "tuning": {
+    "enabled": true,
+    "profilesDir": "",
+    "default": "Max Overclock + Fan",
+    "startDelayS": 20,
+    "crashCount": 3,
+    "crashWindowS": 300
+  },
   "screenshot": {
     "enabled": true,
     "webhookIds": [],

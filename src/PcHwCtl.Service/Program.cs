@@ -219,6 +219,18 @@ public static class Program
         var persisted = new PersistedSettings(Path.Combine(dataDir, "settings.json"), msg => logger.Log(msg), save: !isDryRun);
         persisted.Apply(engine, rgb);
 
+        // GPU tuning profiles: stock for startDelayS, then the selected profile; a crash drops back to stock.
+        GpuTuner? tuner = null;
+        if (config.Tuning.Enabled && !isDryRun)
+        {
+            tuner = new GpuTuner(() => config.Tuning, persisted, msg => logger.Log(msg));
+            if (!tuner.Start())
+            {
+                tuner.Dispose();
+                tuner = null;
+            }
+        }
+
         // Monitors: session 0 (the service) sees none, so a display agent in the user's session does the DDC/CI and
         // Windows calls. Run from a console (session > 0), the service talks to the monitors itself.
         IDisplayControl? displays = null;
@@ -304,13 +316,13 @@ public static class Program
         if (config.Ipc.Enabled)
         {
             var processor = new CommandProcessor(engine, rgb, () => config.Ipc, SystemClock.Instance, persisted, displays, lasso, sensorHub, processCpu, powerRequests,
-                powerPlans, () => config.Power, new PowerActions(powerWatcher), powerWatcher, vpnWatcher, presence, screenshot);
+                powerPlans, () => config.Power, new PowerActions(powerWatcher), powerWatcher, vpnWatcher, presence, screenshot, tuner);
             pipe = new PipeServer(processor, config.Ipc, () => hostRef?.TickMs ?? 1000, msg => logger.Log(msg), sensorHub);
         }
 
         var stateFile = new StateFileWriter(
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "PcHwCtl", "state.txt"),
-            msg => logger.Log(msg)) { Displays = displays, Power = powerRequests, Plans = powerPlans, Events = powerWatcher, Vpn = vpnWatcher };
+            msg => logger.Log(msg)) { Displays = displays, Power = powerRequests, Plans = powerPlans, Events = powerWatcher, Vpn = vpnWatcher, Tuning = tuner };
 
         var host = new EngineHost(
             config,
@@ -334,6 +346,7 @@ public static class Program
             powerRequests.Dispose();
             powerWatcher.Dispose();
             vpnWatcher?.Dispose();
+            tuner?.Dispose();
             host.ShutdownAll();
             displayCts.Cancel();
             displayLauncher?.Dispose();

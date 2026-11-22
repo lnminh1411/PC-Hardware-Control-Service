@@ -48,6 +48,7 @@ Names are case-insensitive. `<fan>` = a fan key from config or `all`. `<group>` 
 | `power do <sleep\|hibernate\|restart\|shutdown\|lock> [delayMs]` | accepted: `{action, accepted:true}`, the action runs as SYSTEM after `delayMs` (0-10000). Declined: `ok:false` and the reason in `error` (see [Power actions and events](#power-actions-and-events)) |
 | `power status` | `{going:{kind, by, why, code, user, id, at}, lastDown:{kind, at, by, why}, wake:{from, at, sleptAt, by}\|null, update:{pending, pendingBy, running}, lastDo:{action, outcome, why, at}\|null}`: why the PC is going down now, how it last went down, the last wake, Windows Update state, and the last `power do` |
 | `vpn` | `{kind, by, stack, exit:{ip, loc, warp}, checkedAt, tracedAt}`, see [VPN check](#vpn-check) |
+| `tune [status]` / `tune list` / `tune set <profile>` / `tune stable` | GPU tuning profiles: `{profile, active, unstable, why, at, waiting}`; `list` gives `{profiles:[...]}`, see [GPU tuning](#gpu-tuning) |
 | `presence` | one webcam check now (2-5 s): `{present, conf, luma, why, device, ms, zone, depth}`, see [Presence](#presence) |
 | `screenshot <nonce> <webhook>` | `{nonce, accepted, why}`: captures every monitor, then a red border and a Discord post deleted later, see [Screenshot](#screenshot) |
 | `proc top [n]` | the n (default 5, 1-50) busiest exes over the last second: `{processes:[{exe, cores, instances}]}`, `cores` 1.0 = one core busy, summed over instances. Includes system and kept processes |
@@ -260,6 +261,33 @@ As an intrusion check it has limits: only a nearly black frame reads `unknown`, 
 The first check after the agent starts also compiles the models (cached in `%LOCALAPPDATA%\PcHwCtl\ovcache`, about 5 s each the first time).
 
 Config: `"presence": { "enabled": true, "device": "NPU", "model": "", "camera": 0, "minConf": 0.4, "darkLuma": 0.5, "settleFrames": 26, "minIntervalS": 10, "depth": true, "depthModel": "", "depthFrames": 5, "deskBelow": 0.52, "roomFrom": 0.80, "depthMinLuma": 12 }` (`enabled` defaults to false; `model` and `depthModel` empty = the shipped ones; `depthFrames` 1-15; `0 < deskBelow < roomFrom`). Don't raise the camera's gain for the dark: at gain 255 sensor noise alone lifts a black frame to luma 0.7, past `darkLuma`, turning `unknown` into `no`. The agent rereads it when the file changes; the service reads `enabled` only at start. `pchwctl presence-test` runs two checks in a console with the installed config, for diagnosis.
+
+## GPU tuning
+
+Adrenalin can't save its tuning on this Windows build, so the service applies Adrenalin tuning exports itself through Overdrive8 ([amd-od8.md](protocols/amd-od8.md)). Off unless `tuning.enabled`.
+
+**Profiles:** the 10 exports in `profiles\amd-tuning` (shipped next to the exe, admin-only like the rest of the install), or `tuning.profilesDir`. A profile's name is its file name without `.xml`; `stock` is every entry at the driver default. Only clocks, voltage, VRAM and power limit are written: the fan engine keeps the GPU fan, so a profile's fan curve and Zero RPM are ignored.
+
+| Export feature | Overdrive8 entry | Written when |
+|---|---|---|
+| 3 state 0 (power limit %) | 9 (-6..20) | feature 3 enabled |
+| 26 state 3 / state 4 (GPU min / max MHz) | 1 / 0 (500..2900) | feature 26 enabled |
+| 12 state 0 (max voltage mV) | 37 (773..1150) | feature 26 enabled |
+| 5 state 0 (VRAM max MHz) | 8 (1750..1900) | feature 5 enabled |
+
+A feature that is off goes back to the driver default. Values are clamped to the driver's ranges (logged).
+
+**Start:** the service puts the GPU at stock, waits `startDelayS` (20 s, `waiting` true), then applies the selected profile: the last `tune set` (saved in `settings.json`), else `tuning.default` ("Max Overclock + Fan").
+
+**Stability guard:** it trips on either
+- `crashCount` (3) display driver crashes (System event 4101, "display driver stopped responding and has recovered") within `crashWindowS` (300 s), crashes since boot included, or
+- a bluescreen since the last start (WER event 1001 BugCheck, or Kernel-Power 41 with a bugcheck code; a plain power loss or hang doesn't count; on the very first start only "now" is recorded).
+
+Tripped: the GPU goes to stock, `unstable` true with `why` and `at`, saved across restarts, until `tune stable` resets it and reapplies the profile. `tune set` while tripped saves the choice but stays at stock. After a single driver crash below the limit the profile is reapplied 5 s later (the driver comes back at its defaults).
+
+State file keys (`hw.`): `tune_profile`, `tune_active` (`stock`, a profile, `-` before the first write), `tune_unstable` (1/0), `tune_why`.
+
+Config: `"tuning": { "enabled": true, "profilesDir": "", "default": "Max Overclock + Fan", "startDelayS": 20, "crashCount": 3, "crashWindowS": 300 }` (`startDelayS` 0-600, `crashCount` 1-20, `crashWindowS` 10-86400). Applies after a service restart.
 
 ## Screenshot
 

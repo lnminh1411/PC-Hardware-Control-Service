@@ -39,6 +39,20 @@ Set `count` to 72 before each call. In a write, only entries with `requested = 1
 
 Capabilities read `0x33F0D`. The curve speed cannot go below 30 %, so stopping the fan is only possible through Zero RPM, below the fixed 52 °C.
 
+## Tuning entries
+
+Written by the GPU tuner (`GpuTuner.cs`) from Adrenalin tuning exports; the fan output never requests them.
+
+| Index | Meaning | Range here | Default |
+|---|---|---|---|
+| 0 | GPU max clock (MHz) | 500..2900 | 2549 |
+| 1 | GPU min clock (MHz) | 500..2900 | 700 |
+| 8 | VRAM max clock (MHz) | 1750..1900 | 1750 |
+| 9 | power limit (%) | -6..20 | 0 |
+| 37 | GPU max voltage (mV) | 773..1150 | 1150 |
+
+Both writers read the table, request only their own entries, and hold one lock around the read-modify-write.
+
 ## Behavior seen
 
 - Zero RPM 1 → 0 with the fan stopped at 56 °C: spinning within 5 s.
