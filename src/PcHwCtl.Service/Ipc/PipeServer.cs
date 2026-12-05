@@ -253,15 +253,14 @@ public sealed class PipeServer : IDisposable
         }
     }
 
-    /// <summary>The latest snapshot at once, then each new one as the sensor loop publishes it.</summary>
+    /// <summary>The latest snapshot at once, then each new one as the sensor loop publishes it, and event lines ("!push") between blocks.</summary>
     private static async Task StreamSensorsAsync(NamedPipeServerStream pipe, SensorFeedHub hub, CancellationToken ct)
     {
-        long seq = 0;
+        using var subscriber = hub.Subscribe();
         while (!ct.IsCancellationRequested && pipe.IsConnected)
         {
-            var snapshot = await hub.NextAsync(seq, ct);
-            seq = snapshot.Seq;
-            byte[] bytes = Encoding.UTF8.GetBytes(snapshot.ToText());
+            string text = await subscriber.NextAsync(ct);
+            byte[] bytes = Encoding.UTF8.GetBytes(text);
             await pipe.WriteAsync(bytes, 0, bytes.Length, ct);
             await pipe.FlushAsync(ct);
         }

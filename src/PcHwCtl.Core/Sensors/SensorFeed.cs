@@ -199,4 +199,157 @@ public sealed class SensorFeedHub
             await wait.WaitAsync(ct).ConfigureAwait(false);
         }
     }
+
+    private readonly List<Subscriber> _subscribers = [];
+
+    /// <summary>A `subscribe sensors` client; dispose it when the client goes.</summary>
+    public Subscriber Subscribe()
+    {
+        var s = new Subscriber(this);
+        lock (_gate) _subscribers.Add(s);
+        return s;
+    }
+
+    /// <summary>
+    /// Queues one event line ("!push ...", no '\n') for every current subscriber; each writes it between two blocks,
+    /// never inside one. Returns how many subscribers got it.
+    /// </summary>
+    public int Broadcast(string line)
+    {
+        if (line.Contains('\n') || line.Contains('\r')) throw new ArgumentException("An event is one line.", nameof(line));
+        lock (_gate)
+        {
+            foreach (var s in _subscribers) s.Enqueue(line);
+            return _subscribers.Count;
+        }
+    }
+
+    /// <summary>One subscriber's stream: whole blocks and whole event lines, so one writer never interleaves them.</summary>
+    public sealed class Subscriber : IDisposable
+    {
+        private readonly SensorFeedHub _hub;
+        private readonly Queue<string> _events = new();
+        private TaskCompletionSource _eventSignal = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private long _seq;
+
+        internal Subscriber(SensorFeedHub hub) => _hub = hub;
+
+        /// <summary>Called under the hub's gate.</summary>
+        internal void Enqueue(string line)
+        {
+            _events.Enqueue(line);
+            _eventSignal.TrySetResult();
+        }
+
+        /// <summary>The next text to write: queued event lines, then the latest snapshot block if newer; waits for either.</summary>
+        public async Task<string> NextAsync(CancellationToken ct)
+        {
+            while (true)
+            {
+                Task snapWait, eventWait;
+                lock (_hub._gate)
+                {
+                    var sb = new StringBuilder();
+                    while (_events.TryDequeue(out string? line)) sb.Append(line).Append('\n');
+                    if (_hub._latest is { } latest && latest.Seq > _seq)
+                    {
+                        _seq = latest.Seq;
+                        sb.Append(latest.ToText());
+                    }
+                    if (sb.Length > 0) return sb.ToString();
+                    if (_eventSignal.Task.IsCompleted) _eventSignal = new(TaskCreationOptions.RunContinuationsAsynchronously);
+                    snapWait = _hub._next.Task;
+                    eventWait = _eventSignal.Task;
+                }
+                await Task.WhenAny(snapWait, eventWait).WaitAsync(ct).ConfigureAwait(false);
+            }
+        }
+
+        public void Dispose()
+        {
+            lock (_hub._gate) _hub._subscribers.Remove(this);
+        }
+    }
+}
+
+/// <summary>
+/// `push` (`pchwctl push "title" "content"`): a notification relayed to ESP32-Helper as a "!push &lt;b64 title&gt;
+/// &lt;b64 content&gt;" line in the sensor feed; the helper hands it to the board, which sends it to Pushover. No
+/// delivery confirmation comes back.
+/// </summary>
+public static class FeedPush
+{
+    /// <summary>The board's limits, in UTF-8 bytes.</summary>
+    public const int MaxTitleBytes = 95;
+    public const int MaxContentBytes = 479;
+
+    /// <summary>Pushover priorities: -2 lowest .. 2 emergency (repeats until acknowledged; retry/expire set by the board).</summary>
+    public const int MinPriority = -2, MaxPriority = 2;
+
+    /// <summary>" p" after the two base64 fields, or nothing for the default 0 (older helpers see the same line).</summary>
+    private static string PrioritySuffix(int priority) => priority == 0 ? "" : " " + priority.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+    /// <summary>The first maxBytes of UTF-8 at a character boundary (a bad surrogate becomes U+FFFD).</summary>
+    public static string TrimUtf8(string text, int maxBytes)
+    {
+        int bytes = 0;
+        var sb = new StringBuilder();
+        foreach (Rune r in text.EnumerateRunes())
+        {
+            if (bytes + r.Utf8SequenceLength > maxBytes) break;
+            bytes += r.Utf8SequenceLength;
+            sb.Append(r.ToString());
+        }
+        return sb.ToString();
+    }
+
+    /// <summary>"push &lt;b64&gt; &lt;b64&gt; [priority]", both trimmed; null when either is empty or blank or the priority is out of range.</summary>
+    public static string? Request(string title, string content, int priority = 0)
+    {
+        title = TrimUtf8(title, MaxTitleBytes);
+        content = TrimUtf8(content, MaxContentBytes);
+        if (string.IsNullOrWhiteSpace(title) || string.IsNullOrWhiteSpace(content)) return null;
+        if (priority < MinPriority || priority > MaxPriority) return null;
+        return "push " + B64(title) + " " + B64(content) + PrioritySuffix(priority);
+    }
+
+    /// <summary>The tokens after "push" -> (title, content, priority) trimmed, or why not.</summary>
+    public static (string Title, string Content, int Priority)? Parse(IReadOnlyList<string> args, out string? error)
+    {
+        error = "Usage: push <base64 title> <base64 content> [priority -2..2] (UTF-8; pchwctl push [-p N] \"title\" \"content\" builds it)";
+        if (args.Count is < 2 or > 3) return null;
+        int priority = 0;
+        if (args.Count == 3 && (!int.TryParse(args[2], System.Globalization.NumberStyles.AllowLeadingSign, System.Globalization.CultureInfo.InvariantCulture, out priority)
+            || priority < MinPriority || priority > MaxPriority)) return null;
+        string? title = Decode(args[0]), content = Decode(args[1]);
+        if (title == null || content == null) return null;
+        title = TrimUtf8(title, MaxTitleBytes);
+        content = TrimUtf8(content, MaxContentBytes);
+        if (string.IsNullOrWhiteSpace(title) || string.IsNullOrWhiteSpace(content))
+        {
+            error = "Title and content must not be empty.";
+            return null;
+        }
+        error = null;
+        return (title, content, priority);
+    }
+
+    /// <summary>The feed's event line: "!push &lt;b64 title&gt; &lt;b64 content&gt; [priority]" (standard base64, padded; no priority = 0).</summary>
+    public static string EventLine(string title, string content, int priority = 0) => "!push " + B64(title) + " " + B64(content) + PrioritySuffix(priority);
+
+    private static string B64(string s) => Convert.ToBase64String(Encoding.UTF8.GetBytes(s));
+
+    private static readonly UTF8Encoding StrictUtf8 = new(false, throwOnInvalidBytes: true);
+
+    private static string? Decode(string b64)
+    {
+        try
+        {
+            return StrictUtf8.GetString(Convert.FromBase64String(b64));
+        }
+        catch (Exception ex) when (ex is FormatException or ArgumentException)
+        {
+            return null;
+        }
+    }
 }

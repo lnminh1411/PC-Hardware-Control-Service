@@ -114,6 +114,7 @@ public sealed class CommandProcessor
                     : Ok(ShotDto(tokens[1], _screenshot.Take(tokens[1], tokens[2]))),
                 "power" => HandlePower(tokens),
                 "tune" => HandleTune(tokens),
+                "push" => HandlePush(tokens),
                 "release" => HandleGenericRelease(tokens),
                 _ => Error($"Unknown command '{tokens[0]}'.")
             };
@@ -122,6 +123,15 @@ public sealed class CommandProcessor
         {
             return Error(ex.Message);
         }
+    }
+
+    /// <summary>"push &lt;b64 title&gt; &lt;b64 content&gt; [priority]": a "!push" line to every sensor-feed subscriber (ESP32-Helper).</summary>
+    private string HandlePush(string[] tokens)
+    {
+        if (FeedPush.Parse(tokens[1..], out string? why) is not { } req) return Error(why!);
+        if (_sensors == null) return Error("Sensor feed is off (config feed.enabled), so no ESP32 helper can get the push.");
+        int n = _sensors.Broadcast(FeedPush.EventLine(req.Title, req.Content, req.Priority));
+        return n == 0 ? Error("ESP32 helper not connected (no sensor-feed subscriber).") : Ok(new { subscribers = n });
     }
 
     /// <summary>

@@ -51,6 +51,7 @@ Names are case-insensitive. `<fan>` = a fan key from config or `all`. `<group>` 
 | `tune [status]` / `tune list` / `tune set <profile>` / `tune stable` | GPU tuning profiles: `{profile, active, unstable, why, at, waiting}`; `list` gives `{profiles:[...]}`, see [GPU tuning](#gpu-tuning) |
 | `presence` | one webcam check now (2-5 s): `{present, conf, luma, why, device, ms, zone, depth}`, see [Presence](#presence) |
 | `screenshot <nonce> <webhook>` | `{nonce, accepted, why}`: captures every monitor, then a red border and a Discord post deleted later, see [Screenshot](#screenshot) |
+| `push <b64 title> <b64 content> [priority]` | `{subscribers:n}`: writes one `!push` event line to every `subscribe sensors` client (ESP32-Helper), which hands it to the board's Pushover sender. Both standard base64 of UTF-8, non-empty, trimmed to 95 / 479 bytes at a character boundary. Priority is Pushover's, -2..2, default 0; 2 = emergency, which repeats on the phone until acknowledged (the board sets retry/expire). No subscriber: `ok:false`, `ESP32 helper not connected (no sensor-feed subscriber).` Local only like every verb (pipe ACL). `pchwctl push [-p N] "title" "content"` builds the request. See [Sensor feed](#sensor-feed) |
 | `proc top [n]` | the n (default 5, 1-50) busiest exes over the last second: `{processes:[{exe, cores, instances}]}`, `cores` 1.0 = one core busy, summed over instances. Includes system and kept processes |
 | `get sensors` | latest sensor feed snapshot as JSON: `{seq, ts, values: {cpu_temp: 41.8, gpu1_fan: null, ..., power_plan: "PcHwCtl Night", ...}}`. Numbers are rounded to 2 decimals, text keys are strings. `No sensor snapshot yet.` before the first |
 | `subscribe sensors` | ack `{"subscribed":"sensors"}`, then the server pushes every sensor feed snapshot as text, see [Sensor feed](#sensor-feed) |
@@ -138,6 +139,17 @@ igpu_load=
 - Every configured key is always present; `key=` with no value means missing (no sensor, or no reading).
 - The first block arrives right after the ack, then one per `intervalMs`. A slow reader gets the newest block, never a backlog.
 - No block for 3 s means the feed is stale. The reader shows the keys as missing and reconnects.
+
+Event lines go between blocks, right after a block's empty line, never inside a block (each subscriber has one writer that writes whole blocks and whole event lines). One kind today:
+
+```
+!push <base64 UTF-8 title> <base64 UTF-8 content> [priority]
+```
+
+- Standard base64 with padding, single spaces, `
+` line end. Title at most 95 bytes, content at most 479 (the board's limits).
+- Sent by the `push` verb (`pchwctl push [-p N] "title" "content"`) to every current subscriber. The priority field is left off for 0. The helper passes it to the board, which sends it to Pushover with its own keys and queue. Nothing comes back: PcHwCtl cannot tell whether it reached the phone.
+- A helper that does not know event lines ignores it: it is not `key=number`, and it never splits a block.
 
 ## Process Lasso
 

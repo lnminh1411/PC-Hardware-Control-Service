@@ -41,6 +41,49 @@ public static class Program
             return await PipeClient.RunAsync("PcHwCtl", string.Join(' ', args.Skip(1)), Console.Out, ipcCts.Token);
         }
 
+        // pchwctl push [-p N] "<title>" "<content>": relayed by the service to ESP32-Helper (sensor feed), which hands it to the board's Pushover.
+        if (args.Length > 0 && string.Equals(args[0], "push", StringComparison.OrdinalIgnoreCase))
+        {
+            var rest = args.Skip(1).ToList();
+            int priority = 0;
+            bool okPrio = true;
+            if (rest.Count > 0 && (rest[0] is "-p" or "--priority"))
+            {
+                okPrio = rest.Count > 1 && int.TryParse(rest[1], System.Globalization.NumberStyles.AllowLeadingSign, System.Globalization.CultureInfo.InvariantCulture, out priority);
+                rest = rest.Skip(2).ToList();
+            }
+            string? request = okPrio && rest.Count == 2 ? FeedPush.Request(rest[0], rest[1], priority) : null;
+            if (request == null)
+            {
+                Console.Error.WriteLine("Usage: pchwctl push [-p <-2..2>] \"<title>\" \"<content>\"   (both non-empty; trimmed to 95 / 479 UTF-8 bytes; priority 0 default, 2 = emergency, repeats until acknowledged)");
+                return 1;
+            }
+            using var pushCts = new CancellationTokenSource();
+            Console.CancelKeyPress += (_, e) => { e.Cancel = true; pushCts.Cancel(); };
+            var reply = new StringWriter();
+            int code = await PipeClient.RunAsync("PcHwCtl", request, reply, pushCts.Token);
+            string text = reply.ToString().Trim();
+            string? error = null;
+            int subscribers = 0;
+            try
+            {
+                using var doc = System.Text.Json.JsonDocument.Parse(text);
+                if (doc.RootElement.TryGetProperty("error", out var e)) error = e.GetString();
+                if (doc.RootElement.TryGetProperty("data", out var d) && d.TryGetProperty("subscribers", out var n)) subscribers = n.GetInt32();
+            }
+            catch (System.Text.Json.JsonException)
+            {
+                error = text;   // not reachable / not the service: PipeClient's own message
+            }
+            if (code == 0)
+            {
+                Console.WriteLine($"Push handed to {subscribers} ESP32 helper link(s); no delivery confirmation.");
+                return 0;
+            }
+            Console.Error.WriteLine($"push failed: {error ?? text}");
+            return code;
+        }
+
         // pchwctl presence-test: two camera checks in this console (the config's presence section), for diagnosing the agent's.
         if (args.Length > 0 && string.Equals(args[0], "presence-test", StringComparison.OrdinalIgnoreCase))
         {

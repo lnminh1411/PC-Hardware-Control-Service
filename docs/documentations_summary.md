@@ -4,7 +4,7 @@ Cross-repo system design (ESP32 board, ESP32-Helper, PcHwCtl, LocalAIHost): `E:\
 
 ## Overview
 
-- [README.md](../README.md): What PcHwCtl is (a LocalSystem Windows service replacing FanControl, OpenRGB and Twinkle Tray on one specific PC) and the hardware it is wired to. Lists the features (fans, RGB, monitors, Process Lasso, activity and power, GPU tuning, VPN check, presence, screenshots, sensor feed, state file), requirements, publish/install/uninstall commands, the `pchwctl` CLI modes, the top-level config sections with their field names and what hot-reloads, and the pipe verbs by group, pointing to `docs/ipc.md` for detail.
+- [README.md](../README.md): What PcHwCtl is (a LocalSystem Windows service replacing FanControl, OpenRGB and Twinkle Tray on one specific PC) and the hardware it is wired to. Lists the features (fans, RGB, monitors, Process Lasso, activity and power, GPU tuning, VPN check, presence, screenshots, sensor feed, state file), requirements, publish/install/uninstall commands, the `pchwctl` CLI modes (including `push`, a Pushover notification relayed through ESP32-Helper and the board), the top-level config sections with their field names and what hot-reloads, and the pipe verbs by group, pointing to `docs/ipc.md` for detail.
 
 ## Install and operation
 
@@ -13,7 +13,7 @@ Cross-repo system design (ESP32 board, ESP32-Helper, PcHwCtl, LocalAIHost): `E:\
 
 ## IPC and service behaviour
 
-- [docs/ipc.md](ipc.md): The authoritative reference for the `\\.\pipe\PcHwCtl` pipe: access (SYSTEM, Administrators, `ipc.allowAccount`, no network logons, 4 clients), framing and limits, and the full command table with reply shapes (fan, rgb, release, display, aff, lasso, eco, power, tune, vpn, presence, screenshot, proc, get, subscribe). Also documents the `get state` JSON, what survives a restart or config reload, the `state.txt` key layout, the sensor feed (config, refresh loop, text block format), Process Lasso building blocks, activity keys and the "PcHwCtl Night" power plan, fan tick priority, `power do` decline reasons and power event keys, the VPN check, GPU tuning (profile mapping, start delay, crash guard, state keys, config), presence (camera check, privacy, fields, config), screenshots (flow, decline reasons, delete queue, config), the service-to-agent link, GPU Zero RPM, a C# client sketch and how ESP32-Helper relays board lines.
+- [docs/ipc.md](ipc.md): The authoritative reference for the `\\.\pipe\PcHwCtl` pipe: access (SYSTEM, Administrators, `ipc.allowAccount`, no network logons, 4 clients), framing and limits, and the full command table with reply shapes (fan, rgb, release, display, aff, lasso, eco, power, tune, vpn, presence, screenshot, push, proc, get, subscribe). Also documents the `get state` JSON, what survives a restart or config reload, the `state.txt` key layout, the sensor feed (config, refresh loop, text block format, `!push` event lines for the board's Pushover), Process Lasso building blocks, activity keys and the "PcHwCtl Night" power plan, fan tick priority, `power do` decline reasons and power event keys, the VPN check, GPU tuning (profile mapping, start delay, crash guard, state keys, config), presence (camera check, privacy, fields, config), screenshots (flow, decline reasons, delete queue, config), the service-to-agent link, GPU Zero RPM, a C# client sketch and how ESP32-Helper relays board lines.
 
 ## Hardware protocols
 

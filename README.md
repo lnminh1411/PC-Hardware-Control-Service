@@ -75,6 +75,7 @@ See [docs/install.md](docs/install.md) for details.
 ## CLI
 
 - `pchwctl ipc <command>`: Send a command line to the running service named pipe and print the reply (keeps printing after `subscribe`). Only sends to a `pchwctl` process in session 0. Exit code 0 ok, 1 `ok:false`, 2 not reachable or not the service.
+- `pchwctl push [-p <-2..2>] "<title>" "<content>"`: Send a Pushover notification through the board (priority default 0; `-p 2` = emergency, repeats until acknowledged): the service writes it into the sensor feed for ESP32-Helper, which hands it to the board, which posts it (the board holds the Pushover keys; PcHwCtl holds none). Title trimmed to 95 and content to 479 UTF-8 bytes; both must be non-empty. Exit 0 when at least one helper link got it (no delivery confirmation), 1 when no helper is subscribed or the request is bad, 2 when the service is not reachable.
 - `pchwctl display-agent [--config <path>] [--parent <pid>] [--pipe <name>]`: Run the user-session agent for DDC/CI monitor control, presence checks and screenshot captures. The service starts it itself with a random pipe name (`PcHwCtl-display-<32 hex>`).
 - `pchwctl presence-test`: Run two camera checks in this console with the installed config's `presence` section, for diagnosis.
 - `pchwctl import-fancontrol <in.json> <out.json>`: Convert a FanControl JSON configuration into PcHwCtl format.
@@ -124,6 +125,7 @@ Command groups by verb:
 - `vpn`: Current tunnel check and exit (`vpn`).
 - `presence`: One webcam check now (`presence`).
 - `screenshot`: Capture every monitor and post it to an allowlisted Discord webhook (`screenshot <nonce> <webhook>`).
+- `push`: Relay a Pushover notification to ESP32-Helper over the sensor feed (`push <base64 title> <base64 content> [priority]`; `pchwctl push` builds it).
 
 State file is written atomically every tick to `C:\ProgramData\PcHwCtl\state.txt` for ESP32-Helper (ESP32PcStats). Dynamic settings (`fan zerorpm`, `rgb brightness`) persist in `C:\ProgramData\PcHwCtl\settings.json`.
 
