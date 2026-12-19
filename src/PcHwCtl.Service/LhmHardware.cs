@@ -197,6 +197,10 @@ public sealed class LhmHardware : ISensorSource, IFanOutput, IDisposable
         }
     }
 
+    /// <summary>Fans whose control identifier matches no Control sensor right now.</summary>
+    public List<FanConfig> MissingControls(IEnumerable<FanConfig> enabledFans) =>
+        enabledFans.Where(fan => ResolveSensor(fan.Control) is not { SensorType: SensorType.Control, Control: not null }).ToList();
+
     public bool ValidateFanControls(IEnumerable<FanConfig> enabledFans, Action<string> log)
     {
         var availableControls = GetAllSensorsWithHardware()
@@ -205,17 +209,13 @@ public sealed class LhmHardware : ISensorSource, IFanOutput, IDisposable
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
 
-        bool allValid = true;
-        foreach (var fan in enabledFans)
+        var missing = MissingControls(enabledFans);
+        foreach (var fan in missing)
         {
-            var sensor = ResolveSensor(fan.Control);
-            if (sensor == null || sensor.SensorType != SensorType.Control || sensor.Control == null)
-            {
-                log($"Control identifier '{fan.Control}' could not be resolved to a Control sensor.");
-                allValid = false;
-            }
+            log($"Control identifier '{fan.Control}' could not be resolved to a Control sensor.");
         }
 
+        bool allValid = missing.Count == 0;
         if (!allValid)
         {
             log("Available Control sensor identifiers:");

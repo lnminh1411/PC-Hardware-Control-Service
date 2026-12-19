@@ -8,7 +8,7 @@ Cross-repo system design (ESP32 board, ESP32-Helper, PcHwCtl, LocalAIHost): `E:\
 
 ## Install and operation
 
-- [docs/install.md](install.md): Prerequisites (.NET 10, PawnIO, elevated shell, Git LFS for the model), `publish.ps1` output, every `install.ps1` switch and step (leftover agent stop, install and data directory ACLs, source-tree, junction and planted-data checks, service recovery settings, FanControl/OpenRGB disabling) and the `uninstall.ps1` switches and steps. Also covers the config, log and data file locations, which config sections reload live versus after a restart, and diagnostics: `--console --dry-run`, `--list`, `pchwctl ipc` with its exit codes, and `presence-test`.
+- [docs/install.md](install.md): Prerequisites (.NET 10, PawnIO, elevated shell, Git LFS for the model), `publish.ps1` output, every `install.ps1` switch and step (leftover agent stop, install and data directory ACLs, source-tree, junction and planted-data checks, service recovery settings, FanControl/OpenRGB disabling) and the `uninstall.ps1` switches and steps. Also covers the config, log and data file locations, which config sections reload live versus after a restart, and diagnostics: `--console --dry-run`, `--list`, `pchwctl ipc` with its exit codes, `presence-test`, and how the service starts and restarts when fan controls are missing at start (GPU driver not yet installed).
 - [scripts/Scripts.md](../scripts/Scripts.md): One line per script in `scripts/`: `publish.ps1`, `install.ps1`, `uninstall.ps1` and the dot-sourced ACL helpers in `acl.ps1`.
 
 ## IPC and service behaviour

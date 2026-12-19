@@ -232,10 +232,22 @@ public static class Program
         var hardware = new LhmHardware();
         var enabledFans = config.Fans.Values.Where(f => f.Enabled).ToList();
 
+        // A console run stops on a missing control (a typo shows at once). The service runs without it: a Windows
+        // feature upgrade starts it before the GPU driver is installed, and exiting here left it stopped for good
+        // (service recovery does not cover a failed start).
+        MissingControlWatch? missingWatch = null;
         if (!hardware.ValidateFanControls(enabledFans, msg => { logger.Log(msg); Console.Error.WriteLine(msg); }))
         {
-            hardware.Dispose();
-            return 3;
+            if (isConsole)
+            {
+                hardware.Dispose();
+                return 3;
+            }
+
+            var missing = hardware.MissingControls(enabledFans);
+            logger.Log($"Starting without fan control(s) {string.Join(", ", missing.Select(f => f.Control))}; restarting when a display driver changes.");
+            // Exit code 1 without a stop report: service recovery restarts it with the hardware present.
+            missingWatch = new MissingControlWatch(missing, msg => logger.Log(msg), () => Environment.Exit(1));
         }
 
         // RX 6600: its curve and Zero RPM live in the GPU firmware, written through ADL Overdrive8.
@@ -384,6 +396,7 @@ public static class Program
         // Register shutdown handlers (Ctrl+C in console mode cancels the loop, which then shuts down)
         AppDomain.CurrentDomain.ProcessExit += (_, _) =>
         {
+            missingWatch?.Dispose();
             sensorLoop?.Dispose();
             processCpu.Dispose();
             powerRequests.Dispose();

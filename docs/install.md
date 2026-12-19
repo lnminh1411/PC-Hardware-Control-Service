@@ -106,6 +106,10 @@ You can also list all detected sensors and their current values:
 "C:\Program Files\PcHwCtl\pchwctl.exe" --list
 ```
 
+### Fan controls missing at start
+
+A console run (`--console`) exits with code 3 when a configured fan control matches no sensor, and logs the controls it can see. The service starts anyway. It leaves that fan alone, logs `Starting without fan control(s) ...`, and checks the display adapter driver keys every 60 s. When a display driver is installed, updated or removed, it exits with code 1 and service recovery restarts it against the new driver. This covers a Windows feature upgrade: it starts services before reinstalling the GPU driver, which used to leave PcHwCtl stopped, because recovery does not act on a failed start.
+
 ### Querying the running service over IPC
 
 When `PcHwCtl` is running as a Windows service, connect to its named pipe (`\\.\pipe\PcHwCtl`) or issue CLI IPC commands:
