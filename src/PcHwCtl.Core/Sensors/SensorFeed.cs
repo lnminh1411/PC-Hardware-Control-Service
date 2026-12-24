@@ -45,7 +45,9 @@ public sealed class FeedConfig
         ["gpu2_temp"] = "GpuNvidia | Temperature | GPU Core",
         ["gpu2_fan"] = "GpuNvidia | Fan | GPU Fan",
         ["gpu2_clock"] = "GpuNvidia | Clock | GPU Core",
-        ["gpu2_load"] = "GpuNvidia | Load | GPU Core",
+        // Not "GPU Core" (NVML utilization): its short sampling window misses bursty compute (2 % at 45 W, 2026-12-24).
+        // The busiest D3D engine is what Task Manager shows.
+        ["gpu2_load"] = "GpuNvidia | Load | D3D* | max",
         ["gpu2_vram"] = "GpuNvidia | SmallData | GPU Memory Used",
         ["gpu2_vramt"] = "GpuNvidia | SmallData | GPU Memory Total",
         ["gpu2_power"] = "GpuNvidia | Power | GPU Package",
