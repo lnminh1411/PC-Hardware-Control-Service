@@ -52,6 +52,16 @@ public class FeedTests
         Assert.Null(SensorRule.Parse("a", "M | T | N").Apply([]));
     }
 
+    /// <summary>The board showed 131 % for the RTX 3050 (2026-12-24): one D3D engine sample passed 100 %; loads are capped.</summary>
+    [Fact]
+    public void Test03b_LoadNeverPasses100()
+    {
+        var load = SensorRule.Parse("gpu2_load", "GpuNvidia | Load | D3D* | max");
+        Assert.True(load.Apply([12, 131]) == 100, "gpu2_load must cap at 100: a single D3D engine sample can read 131 %");
+        Assert.Equal(96.5, load.Apply([12, 96.5]));
+        Assert.Equal(1800, SensorRule.Parse("gpu2_fan", "GpuNvidia | Fan | GPU Fan").Apply([1800]));
+    }
+
     [Fact]
     public void Test04_SnapshotText()
     {

@@ -88,7 +88,7 @@ public sealed record SensorRule(string Key, IReadOnlyList<string> Hardware, stri
     {
         var v = values.Where(x => !double.IsNaN(x)).ToList();
         if (v.Count == 0) return null;
-        return Reduce switch
+        double value = Reduce switch
         {
             "avg" => v.Average(),
             "sum" => v.Sum(),
@@ -96,6 +96,8 @@ public sealed record SensorRule(string Key, IReadOnlyList<string> Hardware, stri
             "min" => v.Min(),
             _ => v[0]
         };
+        // A D3D engine's load is its busy time over our own clock's interval, so one sample can pass 100 % (131 % seen).
+        return SensorType.Equals("Load", StringComparison.OrdinalIgnoreCase) ? Math.Clamp(value, 0, 100) : value;
     }
 }
 
