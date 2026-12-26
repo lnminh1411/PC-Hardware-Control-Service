@@ -62,6 +62,21 @@ public class FeedTests
         Assert.Equal(1800, SensorRule.Parse("gpu2_fan", "GpuNvidia | Fan | GPU Fan").Apply([1800]));
     }
 
+    /// <summary>
+    /// gpu2_load read 2 % from NVML alone (bursts, 2026-12-24) and 0 % from D3D alone (long CUDA kernels, 2026-12-26)
+    /// on a busy RTX 3050: the default rule takes both.
+    /// </summary>
+    [Fact]
+    public void Test03c_NvidiaLoadUsesBothSources()
+    {
+        var load = SensorRule.Parse("gpu2_load", new FeedConfig().Keys["gpu2_load"]);
+        (string, string)[] rtx = [("GpuNvidia", "NVIDIA GeForce RTX 3050")];
+        Assert.True(load.Matches(rtx, "Load", "GPU Core"), "gpu2_load needs GPU Core (NVML): D3D reads 0 % during a long CUDA kernel");
+        Assert.True(load.Matches(rtx, "Load", "D3D 3D"), "gpu2_load needs D3D*: NVML misses bursty compute");
+        Assert.False(load.Matches(rtx, "Load", "GPU Memory"));
+        Assert.Equal(99, load.Apply([99, 0]));
+    }
+
     [Fact]
     public void Test04_SnapshotText()
     {

@@ -26,7 +26,7 @@ public sealed class FeedConfig
         ["Memory"] = 1000
     };
 
-    /// <summary>Key -> "hardware | sensor type | sensor name [| first|avg|sum|max|min]", as in the helper's stats.ini.</summary>
+    /// <summary>Key -> "hardware | sensor type | sensor name [| first|avg|sum|max|min]", as in the helper's stats.ini; hardware and sensor name take comma-separated patterns.</summary>
     public Dictionary<string, string> Keys { get; set; } = new()
     {
         ["cpu_temp"] = "Cpu | Temperature | Core Average",
@@ -45,9 +45,10 @@ public sealed class FeedConfig
         ["gpu2_temp"] = "GpuNvidia | Temperature | GPU Core",
         ["gpu2_fan"] = "GpuNvidia | Fan | GPU Fan",
         ["gpu2_clock"] = "GpuNvidia | Clock | GPU Core",
-        // Not "GPU Core" (NVML utilization): its short sampling window misses bursty compute (2 % at 45 W, 2026-12-24).
-        // The busiest D3D engine is what Task Manager shows.
-        ["gpu2_load"] = "GpuNvidia | Load | D3D* | max",
+        // The higher of two sources, since each misses some compute. "GPU Core" (NVML) misses bursts (2 % at 45 W,
+        // 2026-12-24). The D3D engines (Task Manager) count a long CUDA kernel only when it ends: 0 % for 10 s, then
+        // one huge sample (2026-12-26).
+        ["gpu2_load"] = "GpuNvidia | Load | GPU Core, D3D* | max",
         ["gpu2_vram"] = "GpuNvidia | SmallData | GPU Memory Used",
         ["gpu2_vramt"] = "GpuNvidia | SmallData | GPU Memory Total",
         ["gpu2_power"] = "GpuNvidia | Power | GPU Package",
@@ -56,7 +57,7 @@ public sealed class FeedConfig
 }
 
 /// <summary>One key's sensor selector. Hardware patterns match a hardware's type or name, or an ancestor's.</summary>
-public sealed record SensorRule(string Key, IReadOnlyList<string> Hardware, string SensorType, string SensorName, string Reduce)
+public sealed record SensorRule(string Key, IReadOnlyList<string> Hardware, string SensorType, IReadOnlyList<string> SensorNames, string Reduce)
 {
     private static readonly string[] Reducers = ["first", "avg", "sum", "max", "min"];
 
@@ -74,13 +75,14 @@ public sealed record SensorRule(string Key, IReadOnlyList<string> Hardware, stri
             throw new FormatException($"Sensor key '{key}': reduce '{p[3]}' is not first, avg, sum, max or min.");
         }
         var hardware = p[0].Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        return new SensorRule(key, hardware, p[1], p[2], reduce);
+        var names = p[2].Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        return new SensorRule(key, hardware, p[1], names, reduce);
     }
 
     /// <param name="hardwareChain">The sensor's hardware (type, name), then its parent, and so on.</param>
     public bool Matches(IReadOnlyList<(string Type, string Name)> hardwareChain, string sensorType, string sensorName) =>
         Wildcard.Match(SensorType, sensorType)
-        && Wildcard.Match(SensorName, sensorName)
+        && SensorNames.Any(n => Wildcard.Match(n, sensorName))
         && hardwareChain.Any(h => Hardware.Any(p => Wildcard.Match(p, h.Type) || Wildcard.Match(p, h.Name)));
 
     /// <summary>Values of the matched sensors that have one -> the key's value; null when none has.</summary>
@@ -96,7 +98,7 @@ public sealed record SensorRule(string Key, IReadOnlyList<string> Hardware, stri
             "min" => v.Min(),
             _ => v[0]
         };
-        // A D3D engine's load is its busy time over our own clock's interval, so one sample can pass 100 % (131 % seen).
+        // A D3D engine's busy time is added when a packet ends, so one sample can hold more than its interval (131 % seen).
         return SensorType.Equals("Load", StringComparison.OrdinalIgnoreCase) ? Math.Clamp(value, 0, 100) : value;
     }
 }
